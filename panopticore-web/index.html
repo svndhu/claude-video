@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>PANOPTICORE</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      background: #000;
+      color: #00ff88;
+      font-family: 'Courier New', monospace;
+      overflow: hidden;
+      height: 100dvh;
+      width: 100vw;
+      touch-action: none;
+    }
+
+    /* ── START SCREEN ── */
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      z-index: 200;
+    }
+
+    #start-screen h1 {
+      font-size: clamp(20px, 6vw, 28px);
+      letter-spacing: 8px;
+      text-shadow: 0 0 24px #00ff88;
+    }
+
+    #start-screen p {
+      font-size: 9px;
+      color: #00ff8866;
+      letter-spacing: 3px;
+      text-align: center;
+    }
+
+    #api-input {
+      background: rgba(0, 30, 15, 0.9);
+      border: 1px solid #00ff8833;
+      color: #00ff88;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      padding: 10px 14px;
+      width: min(280px, 80vw);
+      letter-spacing: 1px;
+      border-radius: 0;
+      -webkit-appearance: none;
+    }
+    #api-input::placeholder { color: #00ff8830; }
+    #api-input:focus { outline: none; border-color: #00ff8888; }
+    #api-input.err { border-color: #ff4444; }
+
+    #start-btn {
+      font-size: 12px;
+      padding: 12px 32px;
+      letter-spacing: 3px;
+      margin-top: 6px;
+    }
+
+    /* ── LIVE VIEW ── */
+    #container { position: fixed; inset: 0; display: none; }
+
+    #video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      position: absolute;
+      inset: 0;
+    }
+
+    #hud { position: absolute; inset: 0; pointer-events: none; }
+
+    /* ── CONTROLS ── */
+    #controls {
+      position: absolute;
+      top: env(safe-area-inset-top, 12px);
+      right: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 20;
+      padding-top: 36px;
+    }
+
+    button {
+      background: rgba(0, 20, 10, 0.82);
+      border: 1px solid #00ff8866;
+      color: #00ff88;
+      font-family: 'Courier New', monospace;
+      font-size: 9px;
+      letter-spacing: 1px;
+      padding: 7px 12px;
+      cursor: pointer;
+      text-transform: uppercase;
+      border-radius: 0;
+      -webkit-appearance: none;
+      min-width: 72px;
+    }
+    button:active { background: rgba(0, 255, 136, 0.18); }
+    button.active { border-color: #00ff88; box-shadow: 0 0 8px #00ff8840; }
+
+    #scan-btn {
+      font-size: 11px;
+      padding: 10px 14px;
+      letter-spacing: 2px;
+    }
+
+    /* ── HEADER ── */
+    #header {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 0px) + 10px);
+      left: 0; right: 0;
+      text-align: center;
+      font-size: 10px;
+      letter-spacing: 4px;
+      color: #00ff88cc;
+      text-shadow: 0 0 8px #00ff88;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* ── STATUS ── */
+    #status-bar {
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);
+      left: 12px; right: 100px;
+      font-size: 9px;
+      color: #00ff8877;
+      z-index: 10;
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ── REPORT PANEL ── */
+    #report-panel {
+      position: absolute;
+      bottom: env(safe-area-inset-bottom, 0px);
+      left: 0; right: 0;
+      background: rgba(0, 14, 7, 0.88);
+      border-top: 1px solid #00ff8833;
+      padding: 10px 14px 12px;
+      font-size: 10px;
+      line-height: 1.6;
+      color: #00ff88aa;
+      min-height: 96px;
+      max-height: 140px;
+      overflow-y: auto;
+      z-index: 10;
+    }
+
+    .pulse { animation: pulse 1s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.25; } }
+  </style>
+</head>
+<body>
+
+<!-- START SCREEN -->
+<div id="start-screen">
+  <h1>PANOPTICORE</h1>
+  <p>REAL-TIME OSINT SURVEILLANCE SYSTEM</p>
+  <p style="font-size:8px;color:#00ff8840">POWERED BY CLAUDE OPUS 4.8</p>
+  <input id="api-input" type="password" placeholder="sk-ant-api03-..." autocomplete="off" spellcheck="false">
+  <button id="start-btn">▶ INITIALIZE</button>
+</div>
+
+<!-- LIVE VIEW -->
+<div id="container">
+  <video id="video" autoplay muted playsinline></video>
+  <canvas id="hud"></canvas>
+
+  <div id="header">◈ PANOPTICORE ◈ OSINT ◈</div>
+
+  <div id="controls">
+    <button id="scan-btn">[ SCAN ]</button>
+    <button id="auto-btn">AUTO OFF</button>
+    <button id="flip-btn">FLIP</button>
+  </div>
+
+  <div id="status-bar" id="status-text">READY</div>
+
+  <div id="report-panel">
+    <span style="color:#00ff8833">// INTELLIGENCE FEED — AWAITING SCAN</span>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ── state ──────────────────────────────────────────────────────────────────
+let stream = null;
+let facingMode = 'environment';
+let autoScan = false;
+let autoTimer = null;
+let scanning = false;
+let apiKey = '';
+let detections = [];      // [{x,y,w,h,label,conf,id}, ...]
+let frameCount = 0;
+let sweepAngle = 0;
+
+const video   = document.getElementById('video');
+const canvas  = document.getElementById('hud');
+const ctx     = canvas.getContext('2d');
+const report  = document.getElementById('report-panel');
+const status  = document.getElementById('status-bar');
+
+// ── start screen ──────────────────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('click', async () => {
+  const inp = document.getElementById('api-input');
+  const key = inp.value.trim();
+  if (!key.startsWith('sk-ant-')) { inp.classList.add('err'); return; }
+  inp.classList.remove('err');
+  apiKey = key;
+  document.getElementById('start-screen').style.display = 'none';
+  document.getElementById('container').style.display = 'block';
+  resizeCanvas();
+  await startCamera();
+  requestAnimationFrame(loop);
+});
+
+// ── camera ────────────────────────────────────────────────────────────────
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    video.srcObject = stream;
+  } catch (e) {
+    setStatus('CAMERA ERROR: ' + e.message);
+  }
+}
+
+function resizeCanvas() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+
+// ── frame capture ─────────────────────────────────────────────────────────
+function captureFrame() {
+  const cap = document.createElement('canvas');
+  cap.width  = 640;
+  cap.height = 480;
+  cap.getContext('2d').drawImage(video, 0, 0, 640, 480);
+  return cap.toDataURL('image/jpeg', 0.72).split(',')[1];
+}
+
+// ── claude opus 4.8 vision ───────────────────────────────────────────────
+async function analyzeFrame(b64) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: 'claude-opus-4-8',
+      max_tokens: 1024,
+      thinking: { type: 'adaptive' },
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+          {
+            type: 'text',
+            text: `You are PANOPTICORE, a real-time OSINT surveillance AI analyst.
+Analyze this camera frame. Return ONLY a valid JSON object — no prose, no markdown:
+{
+  "detections": [
+    {"label": "person|vehicle|animal|object", "count": 1, "position": "left|center|right|background", "detail": "brief description"}
+  ],
+  "scene": "10-word max scene summary",
+  "threat": "LOW|MEDIUM|HIGH",
+  "report": "2-sentence intelligence assessment",
+  "tags": ["tag1", "tag2", "tag3"]
+}`
+          }
+        ]
+      }]
+    })
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  const text = data.content.find(b => b.type === 'text')?.text || '{}';
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error('no JSON in response');
+  return JSON.parse(match[0]);
+}
+
+// ── scan ──────────────────────────────────────────────────────────────────
+async function scan() {
+  if (scanning) return;
+  scanning = true;
+  setStatus('⊙ SCANNING...');
+  document.getElementById('scan-btn').classList.add('pulse');
+
+  try {
+    const b64    = captureFrame();
+    const result = await analyzeFrame(b64);
+    detections   = buildBoxes(result.detections || []);
+
+    const threatColor = { LOW: '#00ff88', MEDIUM: '#ffaa00', HIGH: '#ff4444' }[result.threat] || '#00ff88';
+    report.innerHTML = `
+      <span style="color:${threatColor}">▶ THREAT: ${result.threat || 'LOW'}</span>
+      &nbsp;·&nbsp;
+      <span style="color:#00ff8877">${result.scene || ''}</span>
+      <br>${result.report || ''}
+      ${result.tags?.length ? `<br><span style="color:#00ff8840">${result.tags.map(t => '#' + t).join(' ')}</span>` : ''}
+    `;
+    setStatus('SCAN OK · ' + new Date().toLocaleTimeString());
+  } catch (e) {
+    report.innerHTML = `<span style="color:#ff4444">✗ ${e.message}</span>`;
+    setStatus('ERROR');
+  } finally {
+    scanning = false;
+    document.getElementById('scan-btn').classList.remove('pulse');
+  }
+}
+
+function buildBoxes(dets) {
+  const W = canvas.width, H = canvas.height;
+  const boxes = [];
+  dets.forEach((d, i) => {
+    const n = Math.min(d.count || 1, 4);
+    for (let j = 0; j < n; j++) {
+      const xBase = d.position === 'left' ? 0.1 : d.position === 'right' ? 0.65 : 0.35;
+      const w = (0.1 + Math.random() * 0.08) * W;
+      const h = w * (d.label === 'vehicle' ? 0.7 : 1.9);
+      boxes.push({
+        x:    (xBase + j * 0.18 + (Math.random() - 0.5) * 0.06) * W,
+        y:    (0.22  + Math.random() * 0.28) * H,
+        w, h,
+        label: d.label,
+        detail: d.detail || '',
+        id:   `TRK-${String(i * 4 + j + 1).padStart(3, '0')}`,
+        conf: (0.74 + Math.random() * 0.24).toFixed(2)
+      });
+    }
+  });
+  return boxes;
+}
+
+// ── HUD rendering loop ────────────────────────────────────────────────────
+function loop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const W = canvas.width, H = canvas.height;
+  frameCount++;
+  sweepAngle = (sweepAngle + 1.4) % 360;
+
+  drawGrid(W, H);
+  drawCorners(W, H);
+  drawCrosshair(W, H);
+  detections.forEach(d => drawBox(d));
+  drawRadar(W - 72, H - 130 - (window.innerHeight > 700 ? 20 : 0), 52);
+  drawTelemetry(12, 70, H);
+
+  requestAnimationFrame(loop);
+}
+
+function drawGrid(W, H) {
+  ctx.strokeStyle = 'rgba(0,255,136,0.04)';
+  ctx.lineWidth = 0.5;
+  const step = 60;
+  for (let x = 0; x < W; x += step) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += step) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+}
+
+function drawCorners(W, H) {
+  const s = 22;
+  ctx.strokeStyle = '#00ff8855';
+  ctx.lineWidth = 1.5;
+  [
+    [10,    10,    1,  1],
+    [W-10,  10,   -1,  1],
+    [10,    H-10,  1, -1],
+    [W-10,  H-10, -1, -1],
+  ].forEach(([x, y, dx, dy]) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + dx * s, y);
+    ctx.moveTo(x, y); ctx.lineTo(x, y + dy * s);
+    ctx.stroke();
+  });
+}
+
+function drawCrosshair(W, H) {
+  const cx = W / 2, cy = H / 2;
+  ctx.strokeStyle = 'rgba(0,255,136,0.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - 20, cy); ctx.lineTo(cx + 20, cy);
+  ctx.moveTo(cx, cy - 20); ctx.lineTo(cx, cy + 20);
+  ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.stroke();
+}
+
+function drawBox(d) {
+  ctx.save();
+  ctx.strokeStyle = '#00ff88dd';
+  ctx.lineWidth   = 1.5;
+  ctx.shadowColor = '#00ff88';
+  ctx.shadowBlur  = 8;
+  ctx.strokeRect(d.x, d.y, d.w, d.h);
+
+  // corner ticks
+  const tk = 9;
+  ctx.lineWidth = 2.5;
+  [[0,0,1,1],[1,0,-1,1],[0,1,1,-1],[1,1,-1,-1]].forEach(([fx, fy, sx, sy]) => {
+    const x = d.x + fx * d.w, y = d.y + fy * d.h;
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + sx * tk, y);
+    ctx.moveTo(x, y); ctx.lineTo(x, y + sy * tk);
+    ctx.stroke();
+  });
+
+  // label tag
+  ctx.shadowBlur = 0;
+  const tagW = 118, tagH = 15;
+  ctx.fillStyle = 'rgba(0,16,8,0.82)';
+  ctx.fillRect(d.x, d.y - tagH, tagW, tagH);
+  ctx.fillStyle = '#00ff88ee';
+  ctx.font = '8px Courier New';
+  ctx.fillText(`${d.id}  ${d.label.toUpperCase()}  ${d.conf}`, d.x + 3, d.y - 4);
+  ctx.restore();
+}
+
+function drawRadar(cx, cy, r) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,255,136,0.30)';
+  ctx.lineWidth   = 1;
+
+  [r, r * 0.65, r * 0.32].forEach(rad => {
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+  });
+  ctx.beginPath();
+  ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+  ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+  ctx.stroke();
+
+  // sweep
+  const rad = (sweepAngle - 90) * Math.PI / 180;
+  ctx.strokeStyle = '#00ff88cc';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(rad) * r, cy + Math.sin(rad) * r);
+  ctx.stroke();
+
+  // trailing glow arc
+  const g = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+  g.addColorStop(0, 'rgba(0,255,136,0)');
+  g.addColorStop(1, 'rgba(0,255,136,0.12)');
+  ctx.strokeStyle = g;
+  ctx.lineWidth   = 10;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.9, rad - 0.7, rad);
+  ctx.stroke();
+
+  // blips
+  ctx.fillStyle = '#00ff88';
+  ctx.shadowColor = '#00ff88';
+  ctx.shadowBlur  = 5;
+  detections.forEach((_, i) => {
+    const bx = cx + Math.cos(i * 1.9) * r * (0.3 + (i % 3) * 0.2);
+    const by = cy + Math.sin(i * 1.9) * r * (0.3 + (i % 3) * 0.2);
+    ctx.beginPath(); ctx.arc(bx, by, 2.5, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.restore();
+}
+
+function drawTelemetry(x, y, H) {
+  ctx.save();
+  ctx.font      = '9px Courier New';
+  ctx.fillStyle = 'rgba(0,255,136,0.55)';
+  const t = new Date();
+  const lat = (37.7749 + Math.sin(frameCount / 300) * 0.0006).toFixed(6);
+  const lon = (-122.4194 + Math.cos(frameCount / 300) * 0.0006).toFixed(6);
+  const alt = (118 + Math.sin(frameCount / 80) * 3).toFixed(1);
+  [
+    `${t.toISOString().slice(11,19)}Z`,
+    `LAT  ${lat}`,
+    `LON  ${lon}`,
+    `ALT  ${alt}m`,
+    `TRK  ${detections.length}`,
+  ].forEach((line, i) => ctx.fillText(line, x, y + i * 14));
+  ctx.restore();
+}
+
+function setStatus(msg) {
+  document.getElementById('status-bar').textContent = msg;
+}
+
+// ── controls ──────────────────────────────────────────────────────────────
+document.getElementById('scan-btn').addEventListener('click', scan);
+
+document.getElementById('auto-btn').addEventListener('click', function() {
+  autoScan = !autoScan;
+  this.textContent = autoScan ? 'AUTO ON' : 'AUTO OFF';
+  this.classList.toggle('active', autoScan);
+  if (autoScan) {
+    autoTimer = setInterval(scan, 9000);
+  } else {
+    clearInterval(autoTimer);
+  }
+});
+
+document.getElementById('flip-btn').addEventListener('click', async () => {
+  facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  await startCamera();
+});
+</script>
+</body>
+</html>
